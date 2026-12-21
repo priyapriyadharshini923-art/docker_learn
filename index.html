@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XOXO</title>
+<style>
+  :root { --bg:#e8f0ff; --ink:#1c2550; --cell:#fff; --x:#e0336b; --o:#0b7fab; --win:#ffe27a; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141a36; --ink:#eef1ff; --cell:#222a52; --x:#ff6b9a; --o:#4cc9f0; --win:#665310; color-scheme: dark; }
+  }
+  * { box-sizing:border-box; margin:0; }
+  body { min-height:100vh; display:grid; place-items:center; padding:16px; background:var(--bg); color:var(--ink); font-family:"Trebuchet MS", system-ui, sans-serif; }
+  main { width:min(100%, 360px); text-align:center; }
+  h1 { font-size:3rem; letter-spacing:.1em; }
+  select, button { font:inherit; color:var(--ink); background:var(--cell); border:2px solid var(--ink); border-radius:10px; padding:8px 14px; cursor:pointer; }
+  #status { margin:16px 0; font-size:1.25rem; font-weight:bold; min-height:1.5em; }
+  #board { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .cell { aspect-ratio:1; font-size:3.5rem; font-weight:bold; border:0; padding:0; }
+  .cell.X { color:var(--x); } .cell.O { color:var(--o); } .cell.win { background:var(--win); }
+  button:focus-visible, select:focus-visible { outline:3px solid var(--o); outline-offset:2px; }
+  .scores { display:flex; justify-content:space-between; margin:16px 0; }
+  .actions { display:flex; gap:10px; justify-content:center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>XOXO</h1>
+  <select id="mode" aria-label="Game mode">
+    <option value="pvp">2 players</option>
+    <option value="cpu">Play vs computer</option>
+  </select>
+  <div id="status" aria-live="polite"></div>
+  <div id="board"></div>
+  <div class="scores">
+    <span>X wins: <b id="sx">0</b></span>
+    <span>Draws: <b id="sd">0</b></span>
+    <span>O wins: <b id="so">0</b></span>
+  </div>
+  <div class="actions">
+    <button id="again">New round</button>
+    <button id="reset">Reset scores</button>
+  </div>
+</main>
+<script>
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const $ = id => document.getElementById(id);
+let board, turn, over, timer, starter = "X";
+let score = { X:0, O:0, D:0 };
+
+const cells = Array.from({ length: 9 }, (_, i) => {
+  const b = document.createElement("button");
+  b.onclick = () => {
+    if ($("mode").value === "cpu" && turn === "O") return;
+    move(i);
+  };
+  $("board").appendChild(b);
+  return b;
+});
+
+function newRound() {
+  clearTimeout(timer);
+  board = Array(9).fill("");
+  turn = starter;
+  over = false;
+  render();
+  cpuTurn();
+}
+
+function winningLine(p) {
+  return LINES.find(l => l.every(i => board[i] === p));
+}
+
+function move(i) {
+  if (over || board[i]) return;
+  board[i] = turn;
+  const line = winningLine(turn);
+  if (line || board.every(Boolean)) {
+    over = true;
+    score[line ? turn : "D"]++;
+    starter = starter === "X" ? "O" : "X";
+    render(line);
+    return;
+  }
+  turn = turn === "X" ? "O" : "X";
+  render();
+  cpuTurn();
+}
+
+// Computer: win, else block, else centre, corner, side
+function cpuTurn() {
+  if (over || $("mode").value !== "cpu" || turn !== "O") return;
+  timer = setTimeout(() => {
+    const free = board.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+    const finishes = p => free.find(i => {
+      board[i] = p;
+      const won = winningLine(p);
+      board[i] = "";
+      return won;
+    });
+    const random = list => list[Math.floor(Math.random() * list.length)];
+    const corners = [0,2,6,8].filter(i => free.includes(i));
+    let pick = finishes("O") ?? finishes("X");
+    if (pick === undefined) pick = free.includes(4) ? 4 : random(corners.length ? corners : free);
+    move(pick);
+  }, 450);
+}
+
+function render(line) {
+  cells.forEach((c, i) => {
+    c.textContent = board[i];
+    c.className = "cell " + board[i] + (line && line.includes(i) ? " win" : "");
+    c.setAttribute("aria-label", `Square ${i + 1}: ${board[i] || "empty"}`);
+  });
+  $("status").textContent = line ? `${turn} wins!` : over ? "It’s a draw!" : `${turn}’s turn`;
+  $("sx").textContent = score.X;
+  $("so").textContent = score.O;
+  $("sd").textContent = score.D;
+}
+
+function resetScores() {
+  score = { X:0, O:0, D:0 };
+  starter = "X";
+  newRound();
+}
+
+$("again").onclick = newRound;
+$("reset").onclick = resetScores;
+$("mode").onchange = resetScores;
+newRound();
+</script>
+</body>
+</html>
